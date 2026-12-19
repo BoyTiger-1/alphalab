@@ -20,7 +20,8 @@
 brain is every engine, all 123 strategies weighted by their validation record, the website's
 evidence-weighted quant brain, swing and short books, and a risk budget, recomputed every 2 minutes
 on live prices. The desk acts every second: timing, stops, an intraday book and execution. It trades
-two Alpaca paper accounts at once and has a live dashboard. See [trader/README.md](trader/README.md).
+two Alpaca paper accounts at once. It runs in the cloud on GitHub Actions with your computer off,
+or locally with a live dashboard. See [trader/README.md](trader/README.md).
 
 ## What it does
 

@@ -32,6 +32,10 @@ const args = process.argv.slice(2);
 const flag = f => args.includes(f);
 const opt = k => { const a = args.find(x => x.startsWith(`--${k}=`)); return a ? a.split('=')[1] : null; };
 const SIM = flag('--sim'), DRY = flag('--dry'), ONCE = flag('--once');
+// --cloud: running on a GitHub Actions runner (no dashboard, no caffeinate, hand off before the job limit)
+const CLOUD = flag('--cloud') || process.env.GITHUB_ACTIONS === 'true';
+const MAX_MIN = +(opt('max-minutes') || 0);
+const CHAIN_HOURS = 20;   // keep the cloud chain alive whenever the next open is at most this far away
 const ONLY = opt('account');
 const MODE = SIM ? 'sim' : DRY ? 'dry' : 'live-paper';
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -241,7 +245,7 @@ async function sessionLoop() {
           G.sessionDay = T.etDate();
           log('info', `market OPEN, trading ${traders.length} account(s) in ${MODE} mode until ${c.next_close}`);
           const secs = Math.max(60, Math.round((Date.parse(c.next_close) - now) / 1000) + 600);
-          try { G.caffeinate = spawn('caffeinate', ['-i', '-t', String(secs)], { stdio: 'ignore' }); } catch (e) { }
+          if (!CLOUD && process.platform === 'darwin') { try { G.caffeinate = spawn('caffeinate', ['-i', '-t', String(secs)], { stdio: 'ignore' }); G.caffeinate.on('error', () => {}); } catch (e) { } }
           await loadAssets();
           await ensureDaily(false);
           for (const tr of traders) tr.loadTodaySides().catch(() => {});
@@ -251,7 +255,8 @@ async function sessionLoop() {
         // before the bell: pull the fresh daily data and re-validate the strategy library
         if (!G.open && toOpen > 0 && toOpen <= cfg.PULL_DATA_BEFORE_OPEN_MIN && G.pulledFor !== c.next_open) {
           G.pulledFor = c.next_open;
-          const r = await git(['pull', '--ff-only', '--quiet']);
+          const br = await git(['rev-parse', '--abbrev-ref', 'HEAD']);
+          const r = await git(['pull', '--ff-only', '--quiet', 'origin', br.ok && br.out && br.out !== 'HEAD' ? br.out : 'main']);
           log(r.ok ? 'info' : 'warn', r.ok ? 'pulled the latest market data from GitHub' : 'git pull failed (trading on the data already here): ' + r.err.split('\n')[0]);
           await loadAssets();
           await ensureDaily(false);
@@ -308,12 +313,50 @@ async function once() {
 }
 
 // ------------------------------------------------------------------ go
+// cloud handoff: tell the workflow whether to start the next job (file .runtime/chain = yes / no)
+function writeChain(yes, why) {
+  try { fs.mkdirSync(cfg.RUNTIME, { recursive: true }); fs.writeFileSync(path.join(cfg.RUNTIME, 'chain'), yes ? 'yes' : 'no'); } catch (e) { }
+  log('info', `cloud handoff: ${yes ? 'starting the next job' : 'not chaining'} (${why})`);
+}
+async function needChain() {
+  try {
+    const c = await clients[0].clock();
+    if (c.is_open) return [true, 'market is open'];
+    const h = (Date.parse(c.next_open) - Date.parse(c.timestamp)) / 3600e3;
+    return [h <= CHAIN_HOURS, `next open in ${h.toFixed(1)}h`];
+  } catch (e) { return [true, 'clock unavailable, chaining to be safe']; }
+}
+function writeSummary() {
+  const f = process.env.GITHUB_STEP_SUMMARY;
+  if (!f) return;
+  try {
+    const lines = [`## AlphaLab Ultimate Trader (${MODE})`, '', `Started ${G.started}, ended ${new Date().toISOString()}, ${G.ticks} ticks, ${G.brainRuns} brain passes.`, ''];
+    for (const tr of traders) {
+      const s = tr.snapshot();
+      lines.push(`### ${s.label}: $${s.equity.toFixed(2)} (today ${(s.dayPnl * 100).toFixed(2)}%, since start ${s.sinceStart >= 0 ? '+' : ''}$${s.sinceStart.toFixed(2)})`);
+      lines.push(`${s.positions.length} positions, long $${s.long.toFixed(0)} / short $${s.short.toFixed(0)}${s.halted ? ', HALTED (daily loss limit)' : ''}`, '');
+      const tl = s.trades.slice(0, 40);
+      if (tl.length) { lines.push('| time | order | symbol | $ | status | why |', '|---|---|---|---|---|---|'); for (const t of tl) lines.push(`| ${t.ts.slice(11, 19)} | ${t.kind} | ${t.sym} | ${t.usd} | ${t.status} | ${(t.why || []).slice(0, 2).join('; ').replace(/\|/g, '/')} |`); lines.push(''); }
+    }
+    fs.appendFileSync(f, lines.join('\n') + '\n');
+  } catch (e) { }
+}
+
 async function main() {
-  log('info', `AlphaLab Ultimate Trader starting in ${MODE} mode with ${traders.map(t => t.acct.label).join(' + ')}`);
+  log('info', `AlphaLab Ultimate Trader starting in ${MODE} mode${CLOUD ? ' (cloud)' : ''} with ${traders.map(t => t.acct.label).join(' + ')}`);
   if (ONCE) return once();
+  if (CLOUD && !SIM) {
+    const [yes, why] = await needChain();
+    if (!yes) { writeChain(false, why); log('info', 'market is far from open: this cloud job has nothing to do'); process.exit(0); }
+  }
+  if (MAX_MIN > 0) setTimeout(async () => {
+    log('info', `reached the ${MAX_MIN}-minute job budget, handing off`);
+    if (CLOUD) { const [yes, why] = await needChain(); writeChain(yes, why); }
+    shutdown('handoff');
+  }, MAX_MIN * 60000);
   for (const tr of traders) { try { await tr.init(); } catch (e) { log('error', `[${tr.id}] init failed: ${e.message}`); } }
   for (const tr of traders) tr.acct.sleeveMult = sleeveMults(journal.acct(tr.id));
-  if (!flag('--no-dashboard')) dashboard.start({ port: cfg.DASHBOARD_PORT, state, brainDetail, log });
+  if (!flag('--no-dashboard') && !CLOUD) dashboard.start({ port: cfg.DASHBOARD_PORT, state, brainDetail, log });
   feed.setSymbols(cfg.INTRADAY_UNIVERSE);
   for (const tr of traders) feed.setSymbols(Object.keys(tr.pos));
   sessionLoop();
@@ -327,6 +370,7 @@ function shutdown(sig) {
   G.stopping = true;
   log('info', `${sig}: stopping. Positions stay on the broker; nothing is closed.`);
   try { journal.saveState(); } catch (e) { }
+  writeSummary();
   if (G.caffeinate) { try { G.caffeinate.kill(); } catch (e) { } }
   setTimeout(() => process.exit(0), 300);
 }

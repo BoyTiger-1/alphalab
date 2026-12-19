@@ -17,7 +17,54 @@ whole AlphaLab engine loaded, live prices spliced in       live prices for every
   overlay  conviction sizing, caps, gross/net, vol budget  day-trade guard ($2k), shortability, BP
 ```
 
-## Run it
+## Run it in the cloud (your computer can be off)
+
+The trader runs on GitHub Actions through [`.github/workflows/ultimate-trader.yml`](../.github/workflows/ultimate-trader.yml).
+It's free because the repo is public.
+
+**One-time setup** (about 2 minutes):
+
+1. On GitHub, go to the repo's **Settings -> Secrets and variables -> Actions -> New repository
+   secret** and add four secrets:
+   - `ALPACA_KEY_ID`, `ALPACA_SECRET_KEY` for the $100k paper account
+   - `ALPACA_KEY_ID_2`, `ALPACA_SECRET_KEY_2` for the $2k paper account
+2. Optional: open **Actions -> AlphaLab Ultimate Trader (cloud) -> Run workflow** to start it now
+   instead of waiting for the next doorbell (doorbells run every 2 hours, Sunday to Friday).
+
+**How it stays on:**
+
+- **It chains itself.** Each job trades for about 5h40m, then starts the next job whenever the
+  market is open or opens within 20 hours. From Sunday evening to the Friday close it is one
+  unbroken chain, so it is already running at every open.
+- **Doorbells restart it.** If anything breaks the chain, the next doorbell restarts it. A
+  doorbell on a weekend or holiday exits in seconds.
+- **One job at a time,** so the accounts are never double-traded.
+- **Its memory carries over.** Learning, the penalty box, the journal, engine votes and open day
+  trades are saved to the Actions cache after every job and restored by the next.
+
+**Watching it:**
+
+- The Alpaca dashboard or app shows live positions and P&L.
+- The running job's live log lists every decision and order as it happens.
+- Each job's summary page shows equity and the job's orders with their reasons.
+- The `trader-journal` artifact holds the full record.
+
+**Limits:**
+
+- **Handoff gaps.** Each handoff leaves a gap of a minute or two with no trading. Positions stay
+  open on Alpaca through it.
+- **GitHub's rules.** GitHub's terms say Actions should serve the software project. A long-running
+  bot is a gray area, and GitHub could throttle or disable it.
+- **An always-on alternative.** For something that can't be throttled, run the same trader on a
+  free always-on server (for example an Oracle Cloud Always Free VM): clone the repo, put the keys
+  in `.env`, and run `node trader/main.js` under `systemd`.
+
+The older cloud bot's schedule (`trade.yml`) is turned off so the two never trade the same accounts.
+
+## Run it on your own machine
+
+Don't run the local trader while the cloud chain is running. Both would trade the same accounts.
+
 
 ```bash
 ./trader/start.sh          # trade both paper accounts. Waits for the open by itself, trades all session
@@ -31,7 +78,7 @@ Dashboard: **http://127.0.0.1:8787**. It shows equity, P&L, positions, the targe
 line's reasons, every order with its reasons, the intraday book, all 123 strategies and the engine
 scoreboard. It only listens on your own machine.
 
-To have it start by itself at login and restart if it crashes:
+To start the local trader by itself at login (only if you are not using the cloud):
 
 ```bash
 ./trader/install-autostart.sh            # install
@@ -50,8 +97,8 @@ ALPACA_KEY_ID=...        ALPACA_SECRET_KEY=...        ALPACA_START_1=100000
 ALPACA_KEY_ID_2=...      ALPACA_SECRET_KEY_2=...      ALPACA_START_2=2000
 ```
 
-Do not also put these keys in the repo's GitHub Actions secrets. The older cloud bot (`bot/`,
-`.github/workflows/trade.yml`) would then trade the same accounts at the same time.
+For the cloud, the same keys go into GitHub Actions secrets (see above). The local `.env` is only
+for running on your own machine.
 
 ## What it does each session
 

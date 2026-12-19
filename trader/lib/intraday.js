@@ -20,6 +20,13 @@ class IntradayBook {
     this.day = T.etDate();
     this.scores = {};
     this.urgent = new Set();
+    // survive restarts / cloud handoffs: reload today's open day trades
+    const m = journal.acct(acct.id).intraday;
+    if (m && m.day === this.day) { this.pos = m.pos || {}; this.rest = m.rest || {}; this.pnl = m.pnl || 0; }
+  }
+  _persist() {
+    this.journal.acct(this.acct.id).intraday = { day: this.day, pos: this.pos, rest: this.rest, pnl: this.pnl };
+    try { this.journal.saveState(); } catch (e) { }
   }
   _roll() { const d = T.etDate(); if (d !== this.day) { this.day = d; this.pos = {}; this.rest = {}; this.pnl = 0; } }
 
@@ -73,6 +80,7 @@ class IntradayBook {
         this.journal.event('info', `[${this.acct.id}] intraday entry ${sym} ${x.s > 0 ? 'long' : 'short'} score ${x.s.toFixed(2)} (trend ${x.trend.toFixed(2)}, breakout ${x.orb.toFixed(2)}, fade ${x.fade.toFixed(2)}, bias ${x.bias.toFixed(2)})`);
       }
     }
+    if (this.urgent.size) this._persist();
     for (const sym in this.pos) out[sym] = this.pos[sym].dir * per;
     return out;
   }
