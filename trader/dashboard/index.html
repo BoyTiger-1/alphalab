@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlphaLab Ultimate Trader</title>
+<style>
+:root {
+  --bg: #0b0e12; --surf: #151a21; --surf2: #1a212a; --surf3: #202935; --line: #232a33; --line2: #2e3946;
+  --ink: #e8eaed; --ink2: #9aa3ad; --muted: #6b7480; --accent: #e8a33d; --accent2: #3987e5;
+  --up: #199e70; --dn: #e66767; --warn: #fab219; --bad: #d03b3b;
+  --mono: 'SF Mono', 'Consolas', 'Cascadia Mono', ui-monospace, monospace;
+  --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.45 var(--sans); }
+.num, td.n, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+header { display: flex; align-items: center; gap: 14px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--surf); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+header h1 { font-size: 14px; margin: 0; letter-spacing: .04em; font-weight: 600; }
+header h1 b { color: var(--accent); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line2); color: var(--ink2); font-size: 12px; white-space: nowrap; }
+.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.chip.on .dot { background: var(--up); box-shadow: 0 0 8px var(--up); }
+.chip.warn { border-color: #5a4a1f; color: var(--warn); }
+.chip.bad { border-color: #5a2626; color: var(--dn); }
+.chip.amber { border-color: #5a4720; color: var(--accent); }
+.spacer { flex: 1; }
+main { padding: 16px 18px 40px; display: grid; gap: 16px; max-width: 1680px; margin: 0 auto; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 16px; }
+.panel { background: var(--surf); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.panel > h2 { margin: 0; padding: 9px 14px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--ink2); border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; font-weight: 600; }
+.panel > h2 .sub { text-transform: none; letter-spacing: 0; color: var(--muted); font-weight: 400; }
+.body { padding: 12px 14px; }
+.acct-top { display: flex; gap: 18px; align-items: flex-end; flex-wrap: wrap; }
+.big { font: 600 28px/1 var(--mono); }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 16px; margin-top: 12px; }
+.kv div span { display: block; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.kv div b { font: 500 14px var(--mono); }
+.up { color: var(--up); } .dn { color: var(--dn); } .mut { color: var(--muted); } .amb { color: var(--accent); }
+canvas.spark { width: 100%; height: 70px; display: block; margin-top: 10px; }
+.bar { height: 8px; border-radius: 4px; background: var(--surf3); position: relative; overflow: hidden; margin-top: 6px; }
+.bar i { position: absolute; top: 0; bottom: 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; position: sticky; top: 0; background: var(--surf); cursor: pointer; }
+td.n, th.n { text-align: right; }
+tr:hover td { background: var(--surf2); }
+.scroll { max-height: 420px; overflow: auto; }
+.tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); background: var(--surf); flex-wrap: wrap; }
+.tabs button { background: none; border: 0; color: var(--ink2); padding: 9px 12px; cursor: pointer; font: inherit; border-bottom: 2px solid transparent; }
+.tabs button.act { color: var(--ink); border-bottom-color: var(--accent); }
+.trade { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.trade .h { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.trade .k { font: 600 12px var(--mono); padding: 1px 6px; border-radius: 4px; background: var(--surf3); }
+.trade .k.buy { color: var(--up); } .trade .k.sell { color: var(--dn); }
+.trade .why { color: var(--ink2); font-size: 12px; margin-top: 3px; white-space: normal; }
+.ev { font: 12px/1.5 var(--mono); padding: 3px 12px; border-bottom: 1px solid var(--line); white-space: pre-wrap; }
+.ev.warn { color: var(--warn); } .ev.error { color: var(--dn); } .ev.trade { color: var(--ink); }
+.pill { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--line2); color: var(--ink2); }
+.pill.VALIDATED { color: var(--up); border-color: #1d4d3b; } .pill.MARGINAL { color: var(--warn); border-color: #5a4a1f; } .pill.REJECTED { color: var(--muted); }
+.why-list { color: var(--ink2); font-size: 12px; white-space: normal; max-width: 640px; }
+.empty { color: var(--muted); padding: 18px 14px; }
+.note { color: var(--muted); font-size: 12px; }
+@media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><b>AlphaLab</b> Ultimate Trader</h1>
+  <span class="chip" id="mode">-</span>
+  <span class="chip" id="sess"><span class="dot"></span><span>-</span></span>
+  <span class="chip amber" id="regime">regime -</span>
+  <span class="chip" id="brainchip">brain -</span>
+  <span class="chip" id="feedchip">feed -</span>
+  <span class="spacer"></span>
+  <span class="mono mut" id="clock">-</span>
+</header>
+<main>
+  <div class="grid2" id="accts"></div>
+  <div class="panel">
+    <div class="tabs" id="tabs"></div>
+    <div id="tabbody"></div>
+  </div>
+  <div class="grid2">
+    <div class="panel"><h2>Brain <span class="sub" id="brainsub"></span></h2><div class="body" id="brainbox"></div></div>
+    <div class="panel"><h2>Events</h2><div class="scroll" id="events" style="max-height:360px"></div></div>
+  </div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = (n, d = 2) => n == null || !isFinite(n) ? '-' : (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (n, d = 2) => n == null || !isFinite(n) ? '-' : (n >= 0 ? '+' : '') + (n * 100).toFixed(d) + '%';
+const cls = n => n > 0 ? 'up' : n < 0 ? 'dn' : 'mut';
+let S = null, B = null, brainTs = null, tab = 'pos-A', sortKey = {};
+
+function spark(canvas, pts, start) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const g = canvas.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  if (!pts || pts.length < 2) { g.fillStyle = '#6b7480'; g.font = '12px system-ui'; g.fillText('equity curve fills in as the session trades', 4, h / 2); return; }
+  const v = pts.map(p => p[1]), lo = Math.min(...v, start), hi = Math.max(...v, start), r = hi - lo || 1;
+  const y = x => h - 4 - (x - lo) / r * (h - 8);
+  g.strokeStyle = '#2e3946'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(0, y(start)); g.lineTo(w, y(start)); g.stroke(); g.setLineDash([]);
+  const up = v[v.length - 1] >= start;
+  g.strokeStyle = up ? '#199e70' : '#e66767'; g.lineWidth = 1.5; g.beginPath();
+  v.forEach((x, i) => { const px = i / (v.length - 1) * w; i ? g.lineTo(px, y(x)) : g.moveTo(px, y(x)); }); g.stroke();
+}
+
+function acctCard(a) {
+  const gross = (a.long + a.short) / (a.equity || 1);
+  return `<div class="panel"><h2>${esc(a.label)} <span class="sub">${esc(a.status)}${a.sim ? ' · SIM' : ''}${a.dry ? ' · DRY RUN' : ''}</span>
+    ${a.halted ? '<span class="chip bad">loss limit: no new risk today</span>' : ''}${a.pdt.active ? `<span class="chip warn">day-trade guard · ${a.pdt.dayTrades}/3</span>` : ''}</h2>
+    <div class="body">
+      <div class="acct-top"><div><div class="mut" style="font-size:11px">EQUITY</div><div class="big">${money(a.equity)}</div></div>
+        <div><div class="mut" style="font-size:11px">TODAY</div><div class="big ${cls(a.dayPnl)}" style="font-size:20px">${pct(a.dayPnl)}</div></div>
+        <div><div class="mut" style="font-size:11px">SINCE START (${money(a.start, 0)})</div><div class="big ${cls(a.sinceStart)}" style="font-size:20px">${money(a.sinceStart)} <span style="font-size:13px">${pct(a.sinceStart / a.start)}</span></div></div></div>
+      <canvas class="spark" id="sp-${a.id}"></canvas>
+      <div class="kv">
+        <div><span>Long</span><b>${money(a.long, 0)}</b></div><div><span>Short</span><b>${money(a.short, 0)}</b></div>
+        <div><span>Gross</span><b>${(gross * 100).toFixed(0)}%</b></div><div><span>Cash</span><b>${money(a.cash, 0)}</b></div>
+        <div><span>Buying power</span><b>${money(a.buyingPower, 0)}</b></div><div><span>Positions</span><b>${a.positions.length}</b></div>
+        <div><span>Intraday P&amp;L</span><b class="${cls(a.intraday.pnl)}">${money(a.intraday.pnl)}</b></div>
+        <div><span>Benched</span><b>${a.penalty.length ? a.penalty.map(p => p.sym).join(', ') : 'none'}</b></div>
+      </div>
+      <div class="bar" title="long vs short"><i style="left:0;width:${Math.min(100, a.long / (a.equity || 1) * 100 / 1.8)}%;background:#199e70"></i><i style="left:${Math.min(100, a.long / (a.equity || 1) * 100 / 1.8)}%;width:${Math.min(100, a.short / (a.equity || 1) * 100 / 1.8)}%;background:#e66767"></i></div>
+    </div></div>`;
+}
+
+function sortRows(rows, key, def) {
+  const k = sortKey[key] || def; if (!k) return rows;
+  const [f, dir] = k;
+  return rows.slice().sort((a, b) => { const x = a[f], y = b[f]; return (typeof x === 'string' ? String(x).localeCompare(y) : (x ?? -1e18) - (y ?? -1e18)) * dir; });
+}
+window.sortBy = (key, f) => { const c = sortKey[key]; sortKey[key] = [f, c && c[0] === f ? -c[1] : -1]; render(); };
+const th = (key, f, label, n) => `<th class="${n ? 'n' : ''}" onclick="sortBy('${key}','${f}')">${label}</th>`;
+
+function positionsTab(a) {
+  const intel = (B && B.intel) || {};
+  const rows = sortRows(a.positions.map(p => ({ ...p, absmv: Math.abs(p.mv) })), 'pos' + a.id, ['absmv', -1]);
+  const pend = a.pending || [];
+  return `<div class="scroll" style="max-height:520px"><table><thead><tr>${th('pos' + a.id, 'sym', 'Symbol')}${th('pos' + a.id, 'qty', 'Qty', 1)}${th('pos' + a.id, 'px', 'Price', 1)}${th('pos' + a.id, 'mv', 'Value', 1)}${th('pos' + a.id, 'tgt', 'Target', 1)}${th('pos' + a.id, 'pl', 'P&amp;L', 1)}${th('pos' + a.id, 'plpc', 'P&amp;L %', 1)}${th('pos' + a.id, 'day', 'Today', 1)}<th>Call</th><th>Status / why</th></tr></thead><tbody>
+    ${rows.map(p => { const it = intel[p.sym] || {}; return `<tr><td><b>${esc(p.sym)}</b></td><td class="n">${p.qty}</td><td class="n">${money(p.px)}</td><td class="n ${cls(p.mv)}">${money(p.mv)}</td><td class="n">${money(p.tgt)}</td><td class="n ${cls(p.pl)}">${money(p.pl)}</td><td class="n ${cls(p.plpc)}">${pct(p.plpc)}</td><td class="n ${cls(p.day)}">${pct(p.day)}</td><td>${esc(it.call || '')}</td><td class="why-list">${esc(p.note || (it.why || []).slice(0, 2).join(' · '))}</td></tr>`; }).join('') || '<tr><td colspan="10" class="empty">No positions yet.</td></tr>'}
+    </tbody></table>
+    ${pend.length ? `<div class="note" style="padding:10px 12px 4px">Targets not yet entered (the trader is timing them):</div><table><tbody>${pend.map(p => `<tr><td><b>${esc(p.sym)}</b></td><td class="n ${cls(p.tgt)}">${money(p.tgt)}</td><td class="mut">${esc(p.note || '')}</td><td class="n mut">${p.timing != null ? 'timing ' + p.timing : ''}</td><td class="n mut">${p.urgency != null ? 'urgency ' + p.urgency : ''}</td><td class="why-list">${esc(((intel[p.sym] || {}).why || []).slice(0, 2).join(' · '))}</td></tr>`).join('')}</tbody></table>` : ''}
+  </div>`;
+}
+function tradesTab(a) {
+  if (!a.trades.length) return '<div class="empty">No orders yet today.</div>';
+  return `<div class="scroll" style="max-height:520px">${a.trades.map(t => `<div class="trade"><div class="h"><span class="k ${t.side}">${esc(t.kind)}</span><b>${esc(t.sym)}</b><span class="num">${money(t.usd)}</span><span class="num mut">@ ${money(t.px)}</span><span class="mut">${new Date(t.ts).toLocaleTimeString()}</span><span class="pill">${esc(t.status)}</span>${t.error ? `<span class="dn">${esc(t.error)}</span>` : ''}</div><div class="why">${esc((t.why || []).join(' · '))}</div></div>`).join('')}</div>`;
+}
+function intradayTab(a) {
+  const d = a.intraday;
+  return `<div class="body"><div class="note">Day trades are opened from the live tape (trend, opening-range breakout, VWAP fade, plus the brain's short-term bias) and all closed by 15:55 ET. ${a.id === 'B' ? 'This account is under $25k, so the day-trading rule keeps this book off.' : ''}</div></div>
+    <table><thead><tr><th>Open day trades</th><th class="n">Side</th><th class="n">Entry</th><th class="n">Return</th><th>Since</th></tr></thead><tbody>
+    ${d.positions.map(p => `<tr><td><b>${esc(p.sym)}</b></td><td class="n ${p.dir > 0 ? 'up' : 'dn'}">${p.dir > 0 ? 'LONG' : 'SHORT'}</td><td class="n">${money(p.entryPx)}</td><td class="n ${cls(p.ret)}">${pct(p.ret)}</td><td class="mut">${new Date(p.since).toLocaleTimeString()}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">None open.</td></tr>'}</tbody></table>
+    <table><thead><tr><th>Strongest live signals</th><th class="n">Score</th><th class="n">Trend</th><th class="n">Breakout</th><th class="n">VWAP fade</th><th class="n">Brain bias</th></tr></thead><tbody>
+    ${d.top.map(x => `<tr><td><b>${esc(x.sym)}</b></td><td class="n ${cls(x.s)}">${x.s.toFixed(2)}</td><td class="n">${x.trend}</td><td class="n">${x.orb}</td><td class="n">${x.fade}</td><td class="n">${x.bias}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Signals appear once the session has 15 minutes of bars.</td></tr>'}</tbody></table>`;
+}
+function bookTab(a) {
+  if (!B || !B.accounts[a.id]) return '<div class="empty">Waiting for the first brain pass.</div>';
+  const acc = B.accounts[a.id];
+  const rows = sortRows(Object.entries(acc.target).map(([sym, w]) => ({ sym, w, aw: Math.abs(w), ...(acc.contrib[sym] || {}) })), 'book' + a.id, ['aw', -1]);
+  const f = x => x == null ? '' : (x * 100).toFixed(2);
+  return `<div class="body note">Target book from every engine: core ${f(acc.sleeves.core)}% · swing ${f(acc.sleeves.swing)}% · strategy library ${f(acc.sleeves.library)}% · shorts ${f(acc.sleeves.short)}% of equity. Gross ${(acc.gross * 100).toFixed(0)}%, net ${(acc.net * 100).toFixed(0)}%, estimated volatility ${acc.vol != null ? (acc.vol * 100).toFixed(1) + '%' : 'n/a'}. ${esc(acc.notes.join('; '))}</div>
+  <div class="scroll" style="max-height:520px"><table><thead><tr>${th('book' + a.id, 'sym', 'Symbol')}${th('book' + a.id, 'w', 'Target %', 1)}${th('book' + a.id, 'core', 'Core', 1)}${th('book' + a.id, 'swing', 'Swing', 1)}${th('book' + a.id, 'library', 'Library', 1)}${th('book' + a.id, 'short', 'Short', 1)}<th>Why</th></tr></thead><tbody>
+  ${rows.map(r => `<tr><td><b>${esc(r.sym)}</b></td><td class="n ${cls(r.w)}">${f(r.w)}</td><td class="n">${f(r.core)}</td><td class="n">${f(r.swing)}</td><td class="n">${f(r.library)}</td><td class="n">${f(r.short)}</td><td class="why-list">${esc(((B.intel[r.sym] || {}).why || []).join(' · '))}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function libraryTab() {
+  if (!B) return '<div class="empty">Waiting for the first brain pass.</div>';
+  const L = B.books.library;
+  const rows = sortRows(L.strategies.map(s => ({ ...s, pos: Object.entries(s.positions).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${(v * 100).toFixed(0)}%`).join(', ') })), 'lib', ['q', -1]);
+  return `<div class="body note">All ${L.stats.total} strategies run on live prices every pass. Capital goes by proof: ${L.stats.validated} validated, ${L.stats.marginal} marginal (small slice), ${L.stats.rejected} rejected (run and shown, no capital). ${L.stats.voting} are voting right now.</div>
+  <div class="scroll" style="max-height:560px"><table><thead><tr>${th('lib', 'id', 'ID')}${th('lib', 'name', 'Strategy')}${th('lib', 'cat', 'Category')}${th('lib', 'verdict', 'Verdict')}${th('lib', 'sharpe', 'Sharpe', 1)}${th('lib', 'oos', 'Out-of-sample', 1)}${th('lib', 'q', 'Capital weight', 1)}<th>Wants today</th></tr></thead><tbody>
+  ${rows.map(s => `<tr><td class="mut">${s.id}</td><td>${esc(s.name)}</td><td class="mut">${esc(s.cat)}</td><td><span class="pill ${s.verdict}">${esc(s.verdict)}</span></td><td class="n">${s.sharpe ?? '-'}</td><td class="n">${s.oos ?? '-'}</td><td class="n ${s.q > 0 ? 'amb' : 'mut'}">${s.q.toFixed(2)}</td><td class="why-list">${esc(s.pos || 'flat')}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function enginesTab() {
+  if (!B) return '<div class="empty">Waiting for the first brain pass.</div>';
+  const sb = B.scoreboard, names = { dec: 'Decision engine', ml: 'ML forecast (15 models)', fac: 'Factor score', short: 'Short-term signals', peer: 'Peer valuation', sent: 'Sentiment', seas: 'Seasonality', lib: 'Strategy library timing' };
+  const core = Object.entries(B.books.core);
+  return `<div class="body"><div class="note">${esc(sb.note)}. Every day the trader saves each engine's vote on a few hundred stocks; a week later it scores the votes against what really happened. Engines that keep being right get more weight, within limits.</div></div>
+  <table><thead><tr><th>Engine</th><th class="n">Avg daily IC</th><th class="n">t-stat</th><th class="n">Days scored</th><th class="n">Weight multiplier</th></tr></thead><tbody>
+  ${Object.entries(sb.engines).map(([k, e]) => `<tr><td>${names[k] || k}</td><td class="n">${e.ic ?? '-'}</td><td class="n">${e.t ?? '-'}</td><td class="n">${e.n}</td><td class="n ${e.mult > 1 ? 'up' : e.mult < 1 ? 'dn' : 'mut'}">x${e.mult}</td></tr>`).join('')}</tbody></table>
+  <div class="body note">Book weights learned from each book's own daily results: ${S.accounts.map(a => `${a.id}: ${Object.entries(a.sleeveMult || {}).map(([k, v]) => `${k} x${v}`).join(', ') || 'collecting'}`).join(' | ')}</div>
+  ${core.map(([p, c]) => `<div class="body"><b>Core plan (${esc(p)})</b> <span class="note">${esc(c.method || '')}${c.risk && c.risk.vol ? ` · plan volatility ${(c.risk.vol * 100).toFixed(1)}%` : ''}${c.risk && c.risk.worst ? ` · worst crisis replay ${esc(c.risk.worst.name)} ${pct(c.risk.worst.ret, 1)}` : ''}</span></div>
+    <table><tbody>${c.rows.map(r => `<tr><td><b>${esc(r.sym)}</b></td><td class="n">${(r.w * 100).toFixed(1)}%</td><td class="mut">${esc(r.role)}</td><td>${esc(r.call || '')}</td></tr>`).join('')}</tbody></table>`).join('')}
+  <div class="body"><b>Swing picks (two-week signals)</b></div><table><tbody>${B.books.swing.rows.map(r => `<tr><td><b>${esc(r.sym)}</b></td><td class="n">${(r.w * 100).toFixed(1)}%</td><td class="mut">${esc(r.role)}</td><td>${esc(r.call || '')}</td></tr>`).join('')}</tbody></table>
+  <div class="body"><b>Short book (weakest large caps, one per sector)</b></div><table><tbody>${B.books.shorts.list.map(r => `<tr><td><b>${esc(r.sym)}</b></td><td class="n dn">${r.conv}</td><td class="mut">${esc(r.sector || '')}</td><td class="why-list">${esc(r.why.join(' · '))}</td></tr>`).join('')}</tbody></table>`;
+}
+
+function renderTabs() {
+  const tabs = [];
+  for (const a of S.accounts) tabs.push([`pos-${a.id}`, `${a.id} · Positions`], [`book-${a.id}`, `${a.id} · Target book`], [`tr-${a.id}`, `${a.id} · Trades`], [`id-${a.id}`, `${a.id} · Intraday`]);
+  tabs.push(['lib', 'Strategy library'], ['eng', 'Engines & learning']);
+  $('#tabs').innerHTML = tabs.map(([k, l]) => `<button class="${k === tab ? 'act' : ''}" onclick="tab='${k}';render()">${l}</button>`).join('');
+  const [kind, id] = tab.split('-'), a = S.accounts.find(x => x.id === id);
+  $('#tabbody').innerHTML = kind === 'pos' && a ? positionsTab(a) : kind === 'book' && a ? bookTab(a) : kind === 'tr' && a ? tradesTab(a) : kind === 'id' && a ? intradayTab(a) : kind === 'lib' ? libraryTab() : enginesTab();
+}
+
+function render() {
+  if (!S) return;
+  $('#clock').textContent = `${S.et.date} ${S.et.hhmm} ET`;
+  $('#mode').textContent = S.mode === 'sim' ? 'SIMULATION' : S.mode === 'dry' ? 'DRY RUN' : 'PAPER TRADING';
+  $('#mode').className = 'chip ' + (S.mode === 'live-paper' ? 'amber' : 'warn');
+  const open = S.session.open;
+  $('#sess').className = 'chip ' + (open ? 'on' : '');
+  $('#sess').lastElementChild.textContent = open ? 'market open' : (S.session.clock && S.session.clock.next_open ? 'closed · opens ' + new Date(S.session.clock.next_open).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : 'market closed');
+  const b = S.brain;
+  $('#regime').textContent = 'regime ' + (b.regime ? b.regime.label : '-');
+  $('#brainchip').textContent = b.ts ? `brain #${b.runs} · ${(b.ms / 1000).toFixed(1)}s · ${Math.round((Date.now() - Date.parse(b.ts)) / 1000)}s ago${b.busy ? ' · thinking' : ''}` : (b.busy ? 'brain thinking...' : 'brain -');
+  $('#brainchip').className = 'chip ' + (b.err ? 'bad' : '');
+  $('#feedchip').textContent = S.feed.ok ? `feed ${S.feed.latencyMs}ms · ${S.feed.symbols} names · tick ${S.tickMs}ms` : `feed ${S.feed.lastErr ? 'error' : 'idle'}`;
+  $('#feedchip').className = 'chip ' + (S.feed.ok || !open ? '' : 'bad');
+  $('#accts').innerHTML = S.accounts.map(acctCard).join('');
+  S.accounts.forEach(a => spark(document.getElementById('sp-' + a.id), a.equityToday, a.lastEquity));
+  renderTabs();
+  $('#brainsub').textContent = b.ts ? `data as of ${b.asof} · ${b.library.voting}/${b.library.total} strategies voting` : '';
+  $('#brainbox').innerHTML = b.ts ? `<div class="kv">
+    <div><span>Regime</span><b>${esc(b.regime.label)}</b></div><div><span>VIX</span><b>${b.regime.vix ?? '-'}</b></div>
+    <div><span>Calm probability</span><b>${b.regime.pCalm != null ? (b.regime.pCalm * 100).toFixed(0) + '%' : '-'}</b></div><div><span>Yield curve</span><b>${b.regime.curve ?? '-'}</b></div>
+    ${Object.entries(b.accounts).map(([id, x]) => `<div><span>${id} book</span><b>${x.lines} lines · L${(x.long * 100).toFixed(0)}/S${(x.short * 100).toFixed(0)}</b></div>`).join('')}
+    <div><span>Scoreboard</span><b style="font-size:12px">${esc(b.scoreboard.note)}</b></div>
+  </div>${b.err ? `<div class="dn" style="margin-top:8px">${esc(b.err)}</div>` : ''}` : `<div class="empty">${b.busy ? 'First brain pass running (every engine, all strategies)...' : esc(b.err || 'Waiting.')}</div>`;
+  $('#events').innerHTML = S.events.map(e => `<div class="ev ${e.level}">${new Date(e.ts).toLocaleTimeString()}  ${esc(e.msg)}</div>`).join('');
+}
+
+async function loadBrain() { try { const r = await fetch('/api/brain'); B = await r.json(); render(); } catch (e) { } }
+function connect() {
+  const es = new EventSource('/api/stream');
+  es.onmessage = ev => {
+    S = JSON.parse(ev.data);
+    if (S.brain && S.brain.ts && S.brain.ts !== brainTs) { brainTs = S.brain.ts; loadBrain(); }
+    if (!document.querySelector('#tabbody:hover')) render();
+  };
+  es.onerror = () => { $('#feedchip').textContent = 'dashboard disconnected, retrying'; };
+}
+fetch('/api/state').then(r => r.json()).then(s => { S = s; render(); }).catch(() => {});
+connect();
+</script>
+</body>
+</html>

@@ -14,6 +14,14 @@
 
 ![Command Center](docs/screenshots/command-center.png)
 
+## Ultimate Trader (local, every second, two paper accounts)
+
+`trader/` runs the whole AlphaLab engine as a live long/short paper trader on your own machine. The
+brain is every engine, all 123 strategies weighted by their validation record, the website's
+evidence-weighted quant brain, swing and short books, and a risk budget, recomputed every 2 minutes
+on live prices. The desk acts every second: timing, stops, an intraday book and execution. It trades
+two Alpaca paper accounts at once and has a live dashboard. See [trader/README.md](trader/README.md).
+
 ## What it does
 
 AlphaLab does the work of a quantitative research team in a single self-contained page:

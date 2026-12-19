@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 *.log
 .claude/
+
+# Ultimate Trader journal, state and caches
+.runtime/
