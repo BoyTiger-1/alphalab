@@ -55,11 +55,26 @@ It's free because the repo is public.
   open on Alpaca through it.
 - **GitHub's rules.** GitHub's terms say Actions should serve the software project. A long-running
   bot is a gray area, and GitHub could throttle or disable it.
-- **An always-on alternative.** For something that can't be throttled, run the same trader on a
-  free always-on server (for example an Oracle Cloud Always Free VM): clone the repo, put the keys
-  in `.env`, and run `node trader/main.js` under `systemd`.
+- **An always-on alternative.** For something that can't be throttled, use an always-on server
+  (see below).
 
 The older cloud bot's schedule (`trade.yml`) is turned off so the two never trade the same accounts.
+
+## Run it on an always-on server (most reliable)
+
+A small Linux server runs the trader 24/7 with no job limits and no handoffs. It uses about 0.8 GB
+of memory at peak, so pick one with 2 GB or more. Options: Oracle Cloud Always Free (an Ampere VM,
+free), or a Hetzner / DigitalOcean box at a few dollars a month. On the server, run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/BoyTiger-1/alphalab/main/trader/deploy/setup-server.sh | bash
+```
+
+It installs Node, clones the repo and asks for the keys, which it stores only on the server. It
+then installs a service that starts on boot and restarts on any crash. The live log is
+`journalctl -u alphalab-trader -f`. For the dashboard, run `ssh -L 8787:127.0.0.1:8787 <server>`
+and open http://127.0.0.1:8787. Run only one trader per account: if the server is running,
+disable the GitHub cloud workflow.
 
 ## Run it on your own machine
 
