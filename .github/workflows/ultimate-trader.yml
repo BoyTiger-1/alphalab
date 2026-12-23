@@ -1,0 +1,136 @@
+# AlphaLab Ultimate Trader in the cloud: trades both paper accounts every second while the market is
+# open, with your computer off. Free on GitHub because the repo is public.
+#
+# How it stays on:
+#   - Each job runs the trader for up to ~5h40m (GitHub's limit is 6h). Ten minutes in, it queues a
+#     standby job behind itself. GitHub starts the standby as soon as the current job ends, even if
+#     that job crashed or its machine died. So from Sunday evening to the Friday close it is one
+#     unbroken chain that does not depend on GitHub's cron being on time.
+#   - Doorbell crons every 2 hours (Sun-Fri) restart the chain if anything ever breaks it. A doorbell
+#     with nothing to do (weekend, holiday) exits in seconds.
+#   - Only one job runs at a time (concurrency group), so the accounts are never double-traded.
+#   - The trader's memory (learning, penalty box, journal, engine votes) is saved to the Actions
+#     cache at the end of every job and restored at the start of the next.
+#
+# One-time setup: Settings -> Secrets and variables -> Actions -> New repository secret
+#   ALPACA_KEY_ID, ALPACA_SECRET_KEY        the $100k paper account
+#   ALPACA_KEY_ID_2, ALPACA_SECRET_KEY_2    the $2k paper account
+# Then Actions -> "AlphaLab Ultimate Trader (cloud)" -> Run workflow, once, to start the chain.
+#
+# To stop it: disable this workflow (Actions -> this workflow -> "..." -> Disable), then cancel the
+# running job. Cancelling alone just lets the standby take over.
+#
+# Watch it: the Alpaca dashboard or app (live positions and P&L), the live log of the running job
+# here, each job's summary, and the "trader-journal" artifact (every order with its reasons).
+
+name: AlphaLab Ultimate Trader (cloud)
+
+on:
+  schedule:
+    - cron: '23 */2 * * 0-5'     # doorbells: restart the chain if it is not running (no-op otherwise)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'live = trade the paper accounts; dry = decide and log, send no orders'
+        type: choice
+        options: [live, dry]
+        default: live
+
+concurrency:
+  group: alphalab-ultimate-trader
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write      # lets a job start its own successor
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}     # newest code and data, not the commit from when it was queued
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Restore the trader's memory
+        uses: actions/cache/restore@v4
+        with:
+          path: .runtime
+          key: trader-runtime-${{ github.run_id }}
+          restore-keys: trader-runtime-
+
+      - name: Check the keys
+        env:
+          K1: ${{ secrets.ALPACA_KEY_ID }}
+          S1: ${{ secrets.ALPACA_SECRET_KEY }}
+        run: |
+          if [ -z "$K1" ] || [ -z "$S1" ]; then
+            echo "::error title=Alpaca keys not set::Add ALPACA_KEY_ID / ALPACA_SECRET_KEY (and _2 for the second account) under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          rm -f .runtime/chain
+
+      - name: Trade
+        env:
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ALPACA_KEY_ID_2: ${{ secrets.ALPACA_KEY_ID_2 }}
+          ALPACA_SECRET_KEY_2: ${{ secrets.ALPACA_SECRET_KEY_2 }}
+          ALPACA_START_1: '100000'
+          ALPACA_START_2: '2000'
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ github.event.inputs.mode || 'live' }}
+        run: |
+          git config user.name "alphalab-trader"; git config user.email "trader@users.noreply.github.com"
+          FLAGS="--cloud --max-minutes=335"
+          if [ "$MODE" = "dry" ]; then FLAGS="$FLAGS --dry"; fi
+          # standby: after 10 healthy minutes (so a startup crash can't loop), queue the next job
+          (
+            sleep 600
+            for i in 1 2 3 4 5; do
+              gh workflow run ultimate-trader.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f mode="$MODE" \
+                && touch "$RUNNER_TEMP/standby" && break
+              sleep 60
+            done
+          ) > "$RUNNER_TEMP/standby.log" 2>&1 &
+          STANDBY=$!
+          CODE=0; node trader/main.js $FLAGS || CODE=$?
+          kill "$STANDBY" 2>/dev/null || true
+          exit $CODE
+
+      - name: Save the trader's memory
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .runtime
+          key: trader-runtime-${{ github.run_id }}
+
+      - name: Upload the journal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trader-journal-${{ github.run_id }}
+          path: |
+            .runtime/journal
+            .runtime/state.json
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Start the next job
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -f "$RUNNER_TEMP/standby" ]; then
+            echo "the standby job is already queued and starts when this one ends"
+          elif [ "$(cat .runtime/chain 2>/dev/null)" = "yes" ]; then
+            gh workflow run ultimate-trader.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f mode="${{ github.event.inputs.mode || 'live' }}"
+            echo "next job queued"
+          else
+            echo "no handoff needed (the doorbells will start the chain again before the next session)"
+          fi

@@ -32,10 +32,9 @@
 
 name: AlphaLab paper bot
 
+# Schedule turned off: the Ultimate Trader (ultimate-trader.yml) now trades these accounts. Running
+# both on the same keys would double-trade them. This bot can still be started by hand.
 on:
-  schedule:
-    - cron: '7,37 8-12 * * 1-5'    # early doorbells: GitHub runs these late, so one usually lands before or near the 13:30/14:30 UTC open
-    - cron: '*/5 13-21 * * 1-5'    # and every 5 min through the session in case the morning ones were dropped
   workflow_dispatch:
     inputs:
       dry_run:

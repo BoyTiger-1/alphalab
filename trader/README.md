@@ -33,9 +33,10 @@ It's free because the repo is public.
 
 **How it stays on:**
 
-- **It chains itself.** Each job trades for about 5h40m, then starts the next job whenever the
-  market is open or opens within 20 hours. From Sunday evening to the Friday close it is one
-  unbroken chain, so it is already running at every open.
+- **A standby is always queued.** Each job trades for about 5h40m. Ten minutes in, it queues the
+  next job behind itself, and GitHub starts that one when the current job ends, crashes or loses its
+  machine. From Sunday evening to the Friday close it is one unbroken chain, so it is normally
+  already running at every open and doesn't depend on GitHub's cron being on time.
 - **Doorbells restart it.** If anything breaks the chain, the next doorbell restarts it. A
   doorbell on a weekend or holiday exits in seconds.
 - **One job at a time,** so the accounts are never double-traded.
@@ -55,16 +56,18 @@ It's free because the repo is public.
   open on Alpaca through it.
 - **GitHub's rules.** GitHub's terms say Actions should serve the software project. A long-running
   bot is a gray area, and GitHub could throttle or disable it.
+- **To stop it,** disable the workflow on the Actions page, then cancel the running job. Cancelling
+  alone lets the standby take over.
 - **An always-on alternative.** For something that can't be throttled, use an always-on server
   (see below).
 
 The older cloud bot's schedule (`trade.yml`) is turned off so the two never trade the same accounts.
 
-## Run it on an always-on server (most reliable)
+## Optional: run it on an always-on server
 
 A small Linux server runs the trader 24/7 with no job limits and no handoffs. It uses about 0.8 GB
-of memory at peak, so pick one with 2 GB or more. Options: Oracle Cloud Always Free (an Ampere VM,
-free), or a Hetzner / DigitalOcean box at a few dollars a month. On the server, run:
+of memory at peak, so pick one with 2 GB or more. Cloud servers generally need a payment card, even
+on free tiers; a spare computer running Ubuntu or Debian does not. On the server, run:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/BoyTiger-1/alphalab/main/trader/deploy/setup-server.sh | bash
