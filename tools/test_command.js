@@ -133,8 +133,10 @@ const base = UI.buildAllocation(100000, 'balanced');
 const gone = stocksOf(base)[0].sym;
 UI.excludeSym(gone); UI.excludeSym('SPY');
 const repl = UI.buildAllocation(100000, 'balanced');
-check('excluded stock is replaced, count kept', !repl.holdings.some(h => h.sym === gone) && stocksOf(repl).length === stocksOf(base).length,
-  `${gone} out, now ${stocksOf(repl).map(h => h.sym).join(',')}`);
+// count slots, not shares: a replacement can cost more per share than its slot holds and round to 0 shares
+const slotsOf = t => t.holdings.filter(h => /^single/.test(h.role));
+check('excluded stock is replaced, count kept', !repl.holdings.some(h => h.sym === gone) && slotsOf(repl).length === slotsOf(base).length,
+  `${gone} out, now ${slotsOf(repl).map(h => h.sym + (h.shares > 0 ? '' : ' (0 sh)')).join(',')}`);
 check('excluded fund falls back to its alternative', !repl.holdings.some(h => h.sym === 'SPY') && repl.holdings.some(h => h.sym === 'VTI' || h.sym === 'DIA'));
 check('plan records the exclusions', repl.excluded.includes(gone) && repl.excluded.includes('SPY'));
 UI.restoreSym(gone); UI.restoreSym('SPY');

@@ -52,11 +52,14 @@ jobs:
 
       - name: Smoke-test the build (real-data checks)
         run: |
-          node tools/smoke.js
-          node tools/test_firm.js
-          node tools/test_decision.js
-          node tools/test_command.js
-          node tools/test_mlzoo.js --quick
+          # run them all, then fail if any failed; each FAIL line becomes an annotation on the run page
+          set -o pipefail
+          bad=0
+          for t in smoke.js test_firm.js test_decision.js test_command.js "test_mlzoo.js --quick"; do
+            node tools/$t 2>&1 | tee "$RUNNER_TEMP/t.txt" || { bad=1; echo "::error title=Data check failed::$t exited with an error"; }
+            grep '^FAIL' "$RUNNER_TEMP/t.txt" | sed 's/^/::error title=Data check failed::/' || true
+          done
+          exit $bad
 
       - name: Commit & push if data changed
         run: |
