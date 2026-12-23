@@ -64,8 +64,12 @@ const brief = UI.dailyBriefing(target);
 const buys = brief.orders.filter(o => o.side === 'BUY');
 check('empty book -> all-buy briefing', brief.orders.length >= 8 && buys.length === brief.orders.length,
   `${brief.orders.length} orders, all BUY`);
-check('briefing order value ~ deployable capital', near(buys.reduce((s, o) => s + o.dollars, 0), 100000 - target.cashDollars, 100000 * 0.05),
-  `${buys.reduce((s, o) => s + o.dollars, 0).toFixed(0)} vs ${(100000 - target.cashDollars).toFixed(0)}`);
+// the briefing skips trades under 2% of capital on purpose (no churn), so the orders must add up to every
+// target position at or above that size, and nothing that size may be missing
+const material = target.holdings.filter(h => h.dollars >= 100000 * 0.02);
+const wantBuys = material.reduce((s, h) => s + h.dollars, 0), gotBuys = buys.reduce((s, o) => s + o.dollars, 0);
+check('briefing orders cover every position of 2% or more', near(gotBuys, wantBuys, 100000 * 0.005)
+  && material.every(h => buys.some(o => o.sym === h.sym)), `${gotBuys.toFixed(0)} vs ${wantBuys.toFixed(0)}`);
 
 // --- a book already equal to the target should need no trades -----------------------------
 const asBook = target.holdings.filter(h => h.shares > 0).map(h => ({ sym: h.sym, qty: h.shares, costBasis: h.price }));
@@ -112,7 +116,8 @@ const stocksOf = t => t.holdings.filter(h => h.shares > 0 && /^single/.test(h.ro
 const avgVol = t => { const sc2 = UI.scoreStocks(); const v = stocksOf(t).map(h => sc2.bySym[h.sym] && sc2.bySym[h.sym].vol).filter(isFinite); return v.reduce((a, b) => a + b, 0) / (v.length || 1); };
 check('profiles hold different stock counts', stocksOf(tp.conservative).length < stocksOf(tp.aggressive).length,
   `cons ${stocksOf(tp.conservative).length} vs aggr ${stocksOf(tp.aggressive).length}`);
-check('aggressive holds far more in individual stocks', tp.aggressive.stockPct > tp.balanced.stockPct && tp.balanced.stockPct > tp.conservative.stockPct && tp.aggressive.stockPct > 0.4,
+// relative, not a fixed percentage: in a risk-off market every plan rightly holds less stock
+check('aggressive holds far more in individual stocks', tp.aggressive.stockPct > tp.balanced.stockPct && tp.balanced.stockPct > tp.conservative.stockPct && tp.aggressive.stockPct > 1.5 * tp.balanced.stockPct,
   ['conservative', 'balanced', 'aggressive'].map(k => `${k} ${(tp[k].stockPct * 100).toFixed(0)}%`).join(', '));
 check('conservative stocks are calmer than aggressive ones', avgVol(tp.conservative) < avgVol(tp.aggressive),
   `avg vol ${(avgVol(tp.conservative) * 100).toFixed(0)}% vs ${(avgVol(tp.aggressive) * 100).toFixed(0)}%`);
