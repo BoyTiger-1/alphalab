@@ -49,7 +49,10 @@ class IntradayBook {
     const C = this.cfg.INTRADAY;
     const out = {};
     const active = this.acct.intraday && !halted && T.after(this.cfg.INTRADAY_START, clock) && T.before(this.cfg.INTRADAY_FLATTEN, clock);
-    const per = (this.acct.sleeves.intraday || 0) * ((this.acct.sleeveMult && this.acct.sleeveMult.intraday) || 1) * nav / C.maxNames;
+    const maxNames = this.acct.intradayNames || C.maxNames;
+    const per = (this.acct.sleeves.intraday || 0) * ((this.acct.sleeveMult && this.acct.sleeveMult.intraday) || 1) * nav / maxNames;
+    // shorts are whole shares and need $2,000 equity: a short this account cannot place must not take a slot
+    const placeable = x => x.s > 0 || (nav >= this.cfg.RISK.minShortEquity && per >= x.px);
     const sc = {};
     for (const sym of this.cfg.INTRADAY_UNIVERSE) { const x = this.score(sym, feed, intel, now); if (x) sc[sym] = x; }
     this.scores = sc;
@@ -72,9 +75,9 @@ class IntradayBook {
       }
     }
     if (active) {
-      const cands = Object.entries(sc).filter(([s, x]) => !this.pos[s] && Math.abs(x.s) >= C.enterAt && !(this.rest[s] > now)).sort((a, b) => Math.abs(b[1].s) - Math.abs(a[1].s));
+      const cands = Object.entries(sc).filter(([s, x]) => !this.pos[s] && Math.abs(x.s) >= C.enterAt && !(this.rest[s] > now) && placeable(x)).sort((a, b) => Math.abs(b[1].s) - Math.abs(a[1].s));
       for (const [sym, x] of cands) {
-        if (Object.keys(this.pos).length >= C.maxNames) break;
+        if (Object.keys(this.pos).length >= maxNames) break;
         this.pos[sym] = { dir: Math.sign(x.s), entryPx: x.px, entryTs: now, score: x.s };
         this.urgent.add(sym);
         this.journal.event('info', `[${this.acct.id}] intraday entry ${sym} ${x.s > 0 ? 'long' : 'short'} score ${x.s.toFixed(2)} (trend ${x.trend.toFixed(2)}, breakout ${x.orb.toFixed(2)}, fade ${x.fade.toFixed(2)}, bias ${x.bias.toFixed(2)})`);

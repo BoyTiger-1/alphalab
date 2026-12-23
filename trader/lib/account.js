@@ -115,6 +115,18 @@ class AccountTrader {
     for (const s in this.pos) { const p = this.pos[s]; const v = p.qty * (this.feed.px(s) || p.price); if (v > 0) L += v; else S -= v; }
     return { L, S };
   }
+  // Names the slower books (core, swing, library, short) already closed today. A name sitting right on a
+  // cutoff can flip in and out between brain passes, paying the spread each time, so once those books are
+  // out of it they stay out until tomorrow. The day-trading book is separate and may still trade it.
+  slowExits(target, today) {
+    let m = this.mem.slow;
+    if (!m || m.day !== today) m = this.mem.slow = { day: today, held: {}, out: {} };
+    let changed = false;
+    for (const s in this.pos) if (target[s] && !m.held[s]) { m.held[s] = 1; changed = true; }
+    for (const s in m.held) if (!this.pos[s] && !this.inflight[s] && !m.out[s]) { m.out[s] = 1; changed = true; }
+    if (changed) this.journal.saveState();
+    return m.out;
+  }
   dayTrades() { return this.info ? +(this.info.daytrade_count || 0) : 0; }
 
   // ------------------------------------------------------------------ risk
@@ -178,7 +190,8 @@ class AccountTrader {
 
     // desired dollars per name
     const desired = {};
-    if (brainT) for (const s in brainT) desired[s] = brainT[s] * nav;
+    const gone = brainT ? this.slowExits(brainT, today) : {};
+    if (brainT) for (const s in brainT) desired[s] = gone[s] ? 0 : brainT[s] * nav;
     else for (const s in this.pos) desired[s] = this.pos[s].qty * (this.feed.px(s) || this.pos[s].price);   // hold until the brain speaks
     const intra = this.intraday.targets({ feed: this.feed, intel, nav, now, halted, ses: this.ses(now) });
     for (const s in intra) desired[s] = (desired[s] || 0) + intra[s];

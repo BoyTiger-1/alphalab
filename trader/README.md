@@ -12,9 +12,9 @@ whole AlphaLab engine loaded, live prices spliced in       live prices for every
            validated strategies, ML evidence,              timing: VWAP distance, last-minute turn,
            HRP + Black-Litterman, risk budget                range position, urgency
   swing    website Short-term plan (two-week signals)      slices toward target, one order per name
-  library  all 123 strategies, capital by validation       intraday book ($100k): trend, opening-range
+  library  all 123 strategies, capital by validation       intraday book (both): trend, opening-range
   shorts   weakest large caps, one per sector                breakout, VWAP fade, brain bias; flat 15:55
-  overlay  conviction sizing, caps, gross/net, vol budget  day-trade guard ($2k), shortability, BP
+  overlay  conviction sizing, caps, gross/net, vol budget  no flip-flops, shortability, BP
 ```
 
 ## Run it in the cloud (your computer can be off)
@@ -152,7 +152,7 @@ for running on your own machine.
 | Daily loss: no new risk | -5% | -7% |
 | Stop-loss | 3x the stock's daily vol (4% to 15%), then benched 3 trading days | same |
 | Short stop | 2.5x daily vol (5% to 12%) | same |
-| Day-trade guard | off (over $25k) | on: never trades a name both ways in a day |
+| Day trading | on, up to 8 names | on, up to 3 names |
 | Shorting | whole shares, shortable and easy-to-borrow only | off below about $2,060 equity (Alpaca needs $2,000) |
 
 The paper URL is hard-coded. The client refuses any non-paper endpoint.
@@ -164,8 +164,10 @@ The paper URL is hard-coded. The client refuses any non-paper endpoint.
   The scoreboard shows whether that is working.
 - The free IEX price feed covers a few percent of volume. Prices on thinly traded names can lag,
   so new entries need a price under 15 minutes old.
-- The $2k account cannot day trade (the pattern-day-trader rule). Once its equity drops near
-  $2,000 it also cannot short, so its short book switches off automatically.
+- Both accounts day trade. FINRA abolished the $25,000 pattern-day-trader minimum in June 2026; if the
+  broker ever rejects a day trade, set `pdtEquity: 25000` in `trader/config.js` to bring the guard back.
+- Near $2,000 of equity the small account cannot short, so its short book switches off automatically.
+- Once the slower books have fully closed a name, they do not buy it back until the next day.
 
 ## Files
 
@@ -173,7 +175,7 @@ The paper URL is hard-coded. The client refuses any non-paper endpoint.
 trader/main.js            orchestrator: session, brain loop, per-second loop, end of day
 trader/config.js          every knob
 trader/brain/             the whole AlphaLab engine in a worker thread: books, library, learning
-trader/lib/account.js     one account: risk, timing, slicing, execution, day-trade guard
+trader/lib/account.js     one account: risk, timing, slicing, execution, flip-flop guard
 trader/lib/intraday.js    the day-trading book
 trader/lib/market.js      live feed, minute bars, VWAP, intraday signals
 trader/lib/alpaca.js      Alpaca trading + market data client (paper only)

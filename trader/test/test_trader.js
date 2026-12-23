@@ -173,14 +173,35 @@ const brainWith = (id, target) => ({ accounts: { [id]: { target, contrib: {} } }
     assert(!(await broker.positions()).find(x => x.sym === 'AAA'), 'stopped out');
     assert(tr.mem.penalty.AAA >= T.etDate(), 'benched');
   });
-  await test('day-trade guard: under $25k a name is never traded both ways in a day', async () => {
+  await test('day-trade guard still works when switched on (pdtEquity 25000)', async () => {
     const { tr, broker } = makeTrader({ start: 2000, px: { AAA: 10 }, acctOver: { minTradeUsd: 5, bandPct: 0.001 } });
+    tr.cfg = { ...tr.cfg, RISK: { ...tr.cfg.RISK, pdtEquity: 25000 } };
     await tr.init();
     await tr.tick(atNoon, { open: true, brain: brainWith('A', { AAA: 0.5 }) });
     assert((await broker.positions()).find(x => x.sym === 'AAA'), 'bought');
     tr.lastOrderAt = {}; tr.inflight = {}; tr.t.pos = 0;
     await tr.tick(atNoon + 60000, { open: true, brain: brainWith('A', { AAA: 0 }) });
     assert((await broker.positions()).find(x => x.sym === 'AAA'), 'not sold the same day');
+  });
+  await test('slow books exit a name at most once a day (no flip-flopping)', async () => {
+    const { tr, broker } = makeTrader({ start: 2000, px: { AAA: 10 }, acctOver: { minTradeUsd: 5, bandPct: 0.001 } });
+    const has = async () => !!(await broker.positions()).find(x => x.sym === 'AAA');
+    const step = async (i, w) => { tr.lastOrderAt = {}; tr.inflight = {}; tr.t.pos = 0; tr.gapSince = { AAA: atNoon - 3600000 * 2 }; await tr.tick(atNoon + i * 60000, { open: true, brain: brainWith('A', w) }); };
+    await tr.init();
+    await step(0, { AAA: 0.5 }); assert(await has(), 'bought');
+    await step(1, { AAA: 0.5 }); assert(await has(), 'held');
+    await step(2, {}); assert(!(await has()), 'a small account may now sell the same day');
+    await step(3, { AAA: 0.5 }); await step(4, { AAA: 0.5 }); assert(!(await has()), 'not bought back the same day');
+    tr.mem.slow.day = '2000-01-01';
+    await step(5, { AAA: 0.5 }); assert(await has(), 'free to buy again on a new day');
+  });
+  await test('day-trading book: small account skips shorts it cannot place, takes longs', async () => {
+    const { tr } = makeTrader({ start: 2000, px: { SPY: 700, XLF: 50, QQQ: 600 }, acctOver: { intraday: true, intradayNames: 3, sleeves: { intraday: 0.2 } } });
+    const s = { SPY: -0.9, XLF: -0.6, QQQ: 0.7 }, px = { SPY: 700, XLF: 50, QQQ: 600 };
+    tr.intraday.score = sym => (s[sym] ? { s: s[sym], px: px[sym], trend: 0, orb: 0, fade: 0, bias: 0 } : null);
+    const at = nav => { tr.intraday.pos = {}; return tr.intraday.targets({ feed: tr.feed, intel: {}, nav, now: atNoon, halted: false, ses: T.noonEt(new Date()) }); };
+    const a = at(2100); assert(!a.SPY && a.XLF < 0 && a.QQQ > 0, JSON.stringify(a));
+    const b = at(1950); assert(!b.SPY && !b.XLF && b.QQQ > 0, 'no shorts under $2,000: ' + JSON.stringify(b));
   });
   await test('daily loss limit halts new risk', async () => {
     const { tr, broker, feed } = makeTrader({ px: { AAA: 100, BBB: 100 } });

@@ -65,7 +65,7 @@ module.exports = {
     {
       id: 'B', label: '$2k account', keySuffix: '_2', start: 2000,
       coreProfile: 'aggressive',
-      sleeves: { core: 0.45, swing: 0.30, library: 0.25, short: 0.15, intraday: 0 },
+      sleeves: { core: 0.45, swing: 0.30, library: 0.25, short: 0.15, intraday: 0.20 },
       nShorts: 3,
       maxGross: 1.45,
       maxNet: 1.15, minNet: -0.10,
@@ -75,7 +75,8 @@ module.exports = {
       bandPct: 0.006,
       maxVol: 0.24,
       maxDailyLossPct: 0.07,
-      intraday: false,           // under $25k the day-trading rule (PDT) makes a day-trading book unworkable
+      intraday: true,            // the $25k day-trading minimum was abolished on 4 June 2026
+      intradayNames: 3,          // fewer, bigger day trades than the big account (about $130 each)
       crypto: true,
       minLineUsd: 12,            // drop target lines smaller than this so the book is not dust
     },
@@ -92,7 +93,7 @@ module.exports = {
     maxOrdersPerMin: 60,       // per account
     symbolCooldownSecs: 20,    // at least 20s between orders in the same name
     minShortEquity: 2000,      // Alpaca does not allow short selling below $2,000 equity
-    pdtEquity: 25000,          // under this, the pattern-day-trader guard is on
+    pdtEquity: 0,              // FINRA dropped the $25k pattern-day-trader rule in June 2026; set 25000 to bring the guard back
     minPrice: 3,               // never open a position in a sub-$3 stock
   },
 
