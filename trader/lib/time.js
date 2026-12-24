@@ -32,4 +32,8 @@ function noonEt(d = new Date()) {
   return new Date(`${date}T17:00:00Z`);
 }
 
-module.exports = { et, etDate, toMins, before, after, todayOpenIso, noonEt };
+// how many minutes before 16:00 ET the session ends (180 on a 1 PM close, 0 on a normal day)
+const earlyBy = nextClose => { const m = nextClose ? et(new Date(nextClose)).mins : NaN; return m > 570 && m < 960 ? 960 - m : 0; };
+const shift = (hhmm, mins) => { const t = toMins(hhmm) - (mins || 0); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+
+module.exports = { earlyBy, shift, et, etDate, toMins, before, after, todayOpenIso, noonEt };

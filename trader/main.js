@@ -186,7 +186,7 @@ async function fastLoop() {
     if (G.open || SIM) {
       try {
         await feed.poll(t0);
-        await Promise.all(traders.map(tr => tr.tick(t0, { open: G.open || SIM, brain: G.brain }).catch(e => log('error', `[${tr.id}] tick error: ${e.message}`))));
+        await Promise.all(traders.map(tr => tr.tick(t0, { open: G.open || SIM, brain: G.brain, early: SIM || !G.open || !G.clock ? 0 : T.earlyBy(G.clock.next_close) }).catch(e => log('error', `[${tr.id}] tick error: ${e.message}`))));
         if (t0 - G.lastBrainAt >= cfg.BRAIN_EVERY_MS && !G.brainBusy) runBrain('scheduled');
       } catch (e) { log('error', 'fast loop error: ' + e.message); }
       G.ticks++; G.tickMs = Date.now() - t0;

@@ -109,6 +109,17 @@ const brainWith = (id, target) => ({ accounts: { [id]: { target, contrib: {} } }
     assert(Math.abs(r.target.SPY - 0.5 * 1.4) < 1e-6 && Math.abs(r.target.TLT - 0.3 * 0.5) < 1e-6, JSON.stringify(r.target));
   });
 
+  await test('one freak week in a tiny position does not shrink the whole book', () => {
+    const { bookVol } = require('../brain/compute');
+    const keep = [global.UI, global.Q];
+    const spy = Array.from({ length: 110 }, (_, i) => (i % 2 ? 0.02 : -0.018)), wild = spy.slice(); wild[60] = 30.6;
+    global.UI = { weeklyRets: s => (s === 'WILD' ? wild : spy) };
+    global.Q = { std: a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); } };
+    try {
+      const a = bookVol({ SPY: 0.9 }), b = bookVol({ SPY: 0.9, WILD: -0.0073 });
+      assert(a > 0.1 && Math.abs(b / a - 1) < 0.05, `vol ${a.toFixed(3)} -> ${b.toFixed(3)}`);
+    } finally { [global.UI, global.Q] = keep; }
+  });
   console.log('sim broker');
   await test('fills, cash and equity are consistent for longs and shorts', async () => {
     const rt = tmp(); const feed = new FakeFeed({ AAA: 100, BBB: 50 });
@@ -231,6 +242,17 @@ const brainWith = (id, target) => ({ accounts: { [id]: { target, contrib: {} } }
     assert(tr.mem.haltDate !== T.etDate(), 'false loss-limit halt');
     await tr.tick(atNoon + 30000, { open: true, brain: brainWith('A', { BBB: 0.2, CCC: 0.2 }) });
     assert((await broker.positions()).find(x => x.sym === 'CCC'), 'keeps buying after the sale');
+  });
+  await test('early close: day trades are flat 5 minutes before the real close', async () => {
+    assert(T.earlyBy('2026-12-24T13:00:00-05:00') === 180 && T.earlyBy('2026-12-28T16:00:00-05:00') === 0 && T.earlyBy(null) === 0);
+    assert(T.shift('15:55', 180) === '12:55' && T.shift('15:55', 0) === '15:55');
+    const { tr } = makeTrader({ px: { QQQ: 600 }, acctOver: { intraday: true, sleeves: { intraday: 0.2 } } });
+    tr.intraday.score = sym => (sym === 'QQQ' ? { s: 0.8, px: 600, trend: 0, orb: 0, fade: 0, bias: 0 } : null);
+    const noon = T.noonEt(new Date()).getTime();
+    const at = (mins, early) => tr.intraday.targets({ feed: tr.feed, intel: {}, nav: 100000, now: noon + mins * 60000, halted: false, ses: new Date(noon + mins * 60000), early });
+    assert(at(50, 180).QQQ > 0, 'still trading at 12:50');
+    assert(!at(56, 180).QQQ, 'flat at 12:56 on a 1 PM close');
+    assert(at(56, 0).QQQ > 0, 'a normal day carries on');
   });
   await test('dry run never touches the broker', async () => {
     const { tr, broker } = makeTrader({ px: { SPY: 500 } });

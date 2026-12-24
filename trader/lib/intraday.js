@@ -42,13 +42,13 @@ class IntradayBook {
   }
 
   // returns { sym: dollars } the book wants right now
-  targets({ feed, intel, nav, now = Date.now(), halted, ses }) {
+  targets({ feed, intel, nav, now = Date.now(), halted, ses, early = 0 }) {
     const clock = ses || new Date(now);
     this._roll();
     this.urgent.clear();
     const C = this.cfg.INTRADAY;
     const out = {};
-    const active = this.acct.intraday && !halted && T.after(this.cfg.INTRADAY_START, clock) && T.before(this.cfg.INTRADAY_FLATTEN, clock);
+    const active = this.acct.intraday && !halted && T.after(this.cfg.INTRADAY_START, clock) && T.before(T.shift(this.cfg.INTRADAY_FLATTEN, early), clock);
     const maxNames = this.acct.intradayNames || C.maxNames;
     const per = (this.acct.sleeves.intraday || 0) * ((this.acct.sleeveMult && this.acct.sleeveMult.intraday) || 1) * nav / maxNames;
     // shorts are whole shares and need $2,000 equity: a short this account cannot place must not take a slot

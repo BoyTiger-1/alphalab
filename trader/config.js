@@ -24,6 +24,7 @@ module.exports = {
   // ---------------------------------------------------------------- session rules (US Eastern)
   NO_ENTRIES_BEFORE: '09:35',     // first minutes are chaos: only risk exits until then
   INTRADAY_START: '09:45',        // the day-trading book waits for a real VWAP and opening range
+  // end-of-day times assume a 16:00 close; on early-close days they move up by the same amount
   INTRADAY_FLATTEN: '15:55',      // day trades are all closed by here
   STOP_NEW_ENTRIES: '15:57',      // nothing new after this, only exits
   PULL_DATA_BEFORE_OPEN_MIN: 25,  // git pull the fresh daily data this many minutes before the bell

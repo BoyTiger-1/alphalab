@@ -202,7 +202,8 @@ class AccountTrader {
     const gone = brainT ? this.slowExits(brainT, today) : {};
     if (brainT) for (const s in brainT) desired[s] = gone[s] ? 0 : brainT[s] * nav;
     else for (const s in this.pos) desired[s] = this.pos[s].qty * (this.feed.px(s) || this.pos[s].price);   // hold until the brain speaks
-    const intra = this.intraday.targets({ feed: this.feed, intel, nav, now, halted, ses: this.ses(now) });
+    const early = ctx.early || 0;   // minutes: the end-of-day times below move up on early-close days
+    const intra = this.intraday.targets({ feed: this.feed, intel, nav, now, halted, ses: this.ses(now), early });
     for (const s in intra) desired[s] = (desired[s] || 0) + intra[s];
     for (const s in desired) {
       if (this.mem.penalty[s] && this.mem.penalty[s] >= today) desired[s] = 0;
@@ -210,8 +211,8 @@ class AccountTrader {
     }
     for (const s in exits) desired[s] = 0;
 
-    const entriesOk = !halted && T.after(this.cfg.NO_ENTRIES_BEFORE, this.ses(now)) && T.before(this.cfg.STOP_NEW_ENTRIES, this.ses(now));
-    const lateDay = T.after('15:45', this.ses(now));
+    const entriesOk = !halted && T.after(this.cfg.NO_ENTRIES_BEFORE, this.ses(now)) && T.before(T.shift(this.cfg.STOP_NEW_ENTRIES, early), this.ses(now));
+    const lateDay = T.after(T.shift('15:45', early), this.ses(now));
     const band = Math.max(this.acct.minTradeUsd, this.acct.bandPct * nav);
     const TC = this.cfg.TACTICS, R = this.cfg.RISK;
     const plan = {};

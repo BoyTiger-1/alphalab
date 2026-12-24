@@ -51,6 +51,11 @@ function conviction(sym, sc, key) {
   try { return global.UI.brainConviction(sym, sc, key); } catch (e) { return null; }
 }
 
+// One freak week must not set the size of the whole book: BMNR rose about 3,000% in a week in 2025, and a
+// 0.7% short in it made the book look 4x as volatile and cut every position to a quarter for a morning.
+// Each name's weekly move counts for at most this much; its own size cap and stop handle its tail risk.
+const WEEK_CAP = 0.5;
+
 // a signed weekly-return volatility estimate for a long/short book (shorts reduce risk, as they should)
 function bookVol(w) {
   const UI = global.UI, Q = global.Q;
@@ -63,7 +68,7 @@ function bookVol(w) {
   for (let t = Math.max(1, spy.length - 104); t < spy.length; t++) {
     if (spy[t] == null) continue;
     let r = 0;
-    syms.forEach((s, i) => { const x = cols[i] && cols[i][t] != null ? cols[i][t] : (isCrypto(s) ? 2 : 1) * spy[t]; r += w[s] * x; });
+    syms.forEach((s, i) => { const x = cols[i] && cols[i][t] != null ? cols[i][t] : (isCrypto(s) ? 2 : 1) * spy[t]; r += w[s] * clamp(x, -WEEK_CAP, WEEK_CAP); });
     out.push(r);
   }
   return out.length > 26 ? Q.std(out) * Math.sqrt(52) : null;
@@ -280,4 +285,4 @@ function runDaily(input) {
   return daily;
 }
 
-module.exports = { runBrain, runDaily, composeAccount };
+module.exports = { bookVol, runBrain, runDaily, composeAccount };
