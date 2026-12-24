@@ -106,9 +106,12 @@ class AccountTrader {
 
   navLive() {
     if (!this.info) return 0;
-    let mv = 0;
-    for (const s in this.pos) { const p = this.pos[s]; mv += p.qty * (this.feed.px(s) || p.price); }
-    return parseFloat(this.info.cash) + mv;   // cash already holds short-sale proceeds
+    // Start from the broker's own equity figure and add only the price moves since. Never add up cash and
+    // positions here: they refresh on different clocks, so for a few seconds after a sale the shares are gone
+    // but the cash is not in yet, which looks like a loss the size of the sale.
+    let nav = parseFloat(this.info.equity);
+    for (const s in this.pos) { const p = this.pos[s], px = this.feed.px(s); if (px > 0 && p.price > 0) nav += p.qty * (px - p.price); }
+    return nav;
   }
   exposure() {
     let L = 0, S = 0;
@@ -170,7 +173,13 @@ class AccountTrader {
     const lastEq = parseFloat(this.info.last_equity) || nav;
     const dayPnl = lastEq > 0 ? nav / lastEq - 1 : 0;
     const today = T.etDate();
-    if (dayPnl <= -this.acct.maxDailyLossPct && this.mem.haltDate !== today) {
+    // the loss limit reads the broker's equity, and needs two account snapshots in a row to agree
+    if (this.t.acct !== this.lossSeenAt) {
+      this.lossSeenAt = this.t.acct;
+      const eq = parseFloat(this.info.equity);
+      this.lossTicks = lastEq > 0 && eq / lastEq - 1 <= -this.acct.maxDailyLossPct ? (this.lossTicks || 0) + 1 : 0;
+    }
+    if (this.lossTicks >= 2 && this.mem.haltDate !== today) {
       this.mem.haltDate = today; this.journal.saveState();
       this.log('warn', `DAILY LOSS LIMIT: ${(dayPnl * 100).toFixed(2)}% today. No new risk until tomorrow; the day-trading book is being closed.`);
     }

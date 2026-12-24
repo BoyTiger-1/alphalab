@@ -210,9 +210,27 @@ const brainWith = (id, target) => ({ accounts: { [id]: { target, contrib: {} } }
     await tr.init();
     feed.p.AAA = 93;   // about -6.3% on the account, but within AAA's own stop band
     tr.t.pos = 0; tr.t.acct = 0;
-    await tr.tick(atNoon, { open: true, brain: { accounts: { A: { target: { AAA: 0.9, BBB: 0.05 }, contrib: {} } }, intel: { AAA: { dailyVol: 0.05 } } } });
+    const ctx = { open: true, brain: { accounts: { A: { target: { AAA: 0.9 }, contrib: {} } }, intel: { AAA: { dailyVol: 0.05, why: [] } } } };
+    await tr.tick(atNoon, ctx);
+    ctx.brain.accounts.A.target.BBB = 0.05;
+    await tr.tick(atNoon + 6000, ctx);   // the loss has to show in two account snapshots in a row
     assert(tr.mem.haltDate === T.etDate(), 'halted');
     assert(!(await broker.positions()).find(x => x.sym === 'BBB'), 'no new buys while halted');
+  });
+  await test('a sale is not mistaken for a loss while the cash figure is still the old one', async () => {
+    const { tr, broker } = makeTrader({ start: 2000, px: { AAA: 100, BBB: 100, CCC: 50 }, acctOver: { minTradeUsd: 5, bandPct: 0.001, maxDailyLossPct: 0.07 } });
+    await broker.submitOrder({ sym: 'AAA', side: 'buy', notional: 400 });
+    await broker.submitOrder({ sym: 'BBB', side: 'buy', notional: 400 });
+    await tr.init();
+    tr.t.acct = atNoon;                                      // account snapshot (cash, equity) taken before the sale
+    await broker.closePosition('AAA');                       // $400, 20% of the account, leaves the book
+    tr.t.pos = 0;                                            // positions refresh first
+    await tr.tick(atNoon + 1000, { open: true, brain: brainWith('A', { BBB: 0.2 }) });
+    assert(!tr.pos.AAA, 'positions are the newer snapshot');
+    assert(Math.abs(tr.navLive() - 2000) < 5, 'equity should still read about $2,000, got ' + tr.navLive());
+    assert(tr.mem.haltDate !== T.etDate(), 'false loss-limit halt');
+    await tr.tick(atNoon + 30000, { open: true, brain: brainWith('A', { BBB: 0.2, CCC: 0.2 }) });
+    assert((await broker.positions()).find(x => x.sym === 'CCC'), 'keeps buying after the sale');
   });
   await test('dry run never touches the broker', async () => {
     const { tr, broker } = makeTrader({ px: { SPY: 500 } });
