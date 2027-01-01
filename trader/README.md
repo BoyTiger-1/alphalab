@@ -167,6 +167,8 @@ The paper URL is hard-coded. The client refuses any non-paper endpoint.
 - Both accounts day trade. FINRA abolished the $25,000 pattern-day-trader minimum in June 2026; if the
   broker ever rejects a day trade, set `pdtEquity: 25000` in `trader/config.js` to bring the guard back.
 - Near $2,000 of equity the small account cannot short, so its short book switches off automatically.
+  Alpaca also stops lending there, so below about $2,060 the slower books leave 20% of the account in
+  cash for day trades.
 - Once the slower books have fully closed a name, they do not buy it back until the next day.
 
 ## Files

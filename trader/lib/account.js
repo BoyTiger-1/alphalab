@@ -119,6 +119,20 @@ class AccountTrader {
     for (const s in this.pos) { const p = this.pos[s]; const v = p.qty * (this.feed.px(s) || p.price); if (v > 0) L += v; else S -= v; }
     return { L, S };
   }
+  // Alpaca lends nothing below $2,000 of equity, so day trades can only use cash. The 3% buffer (the same as
+  // the short book's) keeps this from switching on and off around the line.
+  cashOnly() {
+    if (!this.info) return false;
+    return +this.info.multiplier === 1 || this.navLive() < this.cfg.RISK.minShortEquity * 1.03;
+  }
+  // While cash-only, the day-trading book's share of the account is kept free by the slower books.
+  // True when that cash is not there yet, so the slower books should trim even small amounts.
+  dayCashShort(intra, nav) {
+    if (!this.acct.intraday || !this.cashOnly()) return false;
+    const used = Object.values(intra).reduce((a, x) => a + Math.max(0, x), 0);
+    return parseFloat(this.info.cash) < 0.9 * (this.acct.sleeves.intraday || 0) * nav - used;
+  }
+
   // Names the slower books (core, swing, library, short) already closed today. A name sitting right on a
   // cutoff can flip in and out between brain passes, paying the spread each time, so once those books are
   // out of it they stay out until tomorrow. The day-trading book is separate and may still trade it.
@@ -206,6 +220,7 @@ class AccountTrader {
     const early = ctx.early || 0;   // minutes: the end-of-day times below move up on early-close days
     const intra = this.intraday.targets({ feed: this.feed, intel, nav, now, halted, ses: this.ses(now), early });
     for (const s in intra) desired[s] = (desired[s] || 0) + intra[s];
+    const freeCash = this.dayCashShort(intra, nav);
     for (const s in desired) {
       if (this.mem.penalty[s] && this.mem.penalty[s] >= today) desired[s] = 0;
       const tr = this.mem.trims[s]; if (tr && tr.date === today) desired[s] *= tr.mult;
@@ -231,7 +246,8 @@ class AccountTrader {
       if (this.blocked[sym] > now) { plan[sym].note = 'blocked'; continue; }
       let gap = tgt - cur;
       const isExit = tgt === 0 && Math.abs(cur) > 0.5;
-      if (!isExit && Math.abs(gap) < band) { delete this.gapSince[sym]; delete this.mustClose[sym]; continue; }
+      const minGap = freeCash && curQty > 0 && gap < 0 ? this.acct.minTradeUsd : band;
+      if (!isExit && Math.abs(gap) < minGap) { delete this.gapSince[sym]; delete this.mustClose[sym]; continue; }
       const reducing = curQty !== 0 && Math.sign(gap) === -Math.sign(curQty);
       if (reducing && Math.abs(gap) > Math.abs(cur)) gap = -cur;           // close first, open the other side next
       if (!reducing && !entriesOk) { plan[sym].note = halted ? 'halted' : 'outside entry window'; continue; }

@@ -143,7 +143,7 @@ async function runBrain(reason) {
       const sleeves = canShort ? tr.acct.sleeves : { ...tr.acct.sleeves, short: 0 };
       return {
       id: tr.id, coreProfile: tr.acct.coreProfile, sleeves, nShorts: tr.acct.nShorts, canShort,
-      maxGross: tr.acct.maxGross, maxNet: tr.acct.maxNet, minNet: tr.acct.minNet, maxName: tr.acct.maxName, maxFund: tr.acct.maxFund,
+      maxGross: tr.cashOnly() ? Math.min(1, tr.acct.maxGross) : tr.acct.maxGross, maxNet: tr.acct.maxNet, minNet: tr.acct.minNet, maxName: tr.acct.maxName, maxFund: tr.acct.maxFund,
       maxVol: tr.acct.maxVol, intraday: tr.acct.intraday, crypto: tr.acct.crypto, minLineUsd: tr.acct.minLineUsd,
       nav, sleeveMult: tr.acct.sleeveMult || {},
     }; });

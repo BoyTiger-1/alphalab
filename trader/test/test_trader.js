@@ -271,6 +271,52 @@ const brainWith = (id, target) => ({ accounts: { [id]: { target, contrib: {} } }
     const left = (await broker.positions()).map(p => p.sym);
     assert(!left.length, 'left open: ' + left.join(', '));
   });
+  await test('small account under the margin line frees 20% cash for day trades, and uses it', async () => {
+    const names = Array.from({ length: 30 }, (_, i) => 'N' + i), px = Object.fromEntries(names.map(n => [n, 100])); px.QQQ = 600;
+    const B = cfg.ACCOUNTS.find(a => a.id === 'B');
+    const { tr, broker } = makeTrader({ start: 1980, px, acctOver: { ...B, id: 'A' } });
+    for (const n of names) await broker.submitOrder({ sym: n, side: 'buy', notional: 65 });
+    await tr.init();
+    assert(tr.cashOnly() && +tr.info.cash < 40, 'starts fully invested');
+    // what the brain now aims for: the same names at 80% of the account
+    const book = composeAccount({ nav: 1980, sleeves: { core: 1 }, coreProfile: 'x', intraday: false, crypto: true, maxGross: 0.8, maxNet: 1.15, minNet: -0.1, maxName: 0.15, maxFund: 0.3 },
+      { core: { x: { weights: Object.fromEntries(names.map(n => [n, 1 / 30])) } }, swing: { weights: {} }, library: { weights: {} }, shorts: { list: [] } }, {}, cfg).target;
+    tr.intraday.score = () => null;
+    const go = async i => { tr.t.pos = 0; tr.t.acct = 0; tr.inflight = {}; await tr.tick(atNoon + i * 25000, { open: true, brain: brainWith('A', book) }); };
+    for (let i = 0; i < 60; i++) await go(i);
+    assert(+tr.info.cash > 330, 'cash freed: ' + tr.info.cash);
+    tr.intraday.score = sym => (sym === 'QQQ' ? { s: 0.8, px: 600, trend: 0, orb: 0, fade: 0, bias: 0 } : null);
+    for (let i = 60; i < 64; i++) await go(i);
+    const q = (await broker.positions()).find(p => p.sym === 'QQQ');
+    assert(q && q.marketValue > 100, 'day trade placed');
+    const big = makeTrader({ start: 100000, px }); await big.tr.init(); assert(!big.tr.cashOnly(), 'the big account is unaffected');
+  });
+  console.log('learning');
+  await test('memory survives a job handoff', () => {
+    const rt = fs.mkdtempSync(path.join(os.tmpdir(), 'mem-'));
+    const a = new Journal(rt); a.event = () => {};
+    a.acct('A').sleeveDays.push({ date: '2026-12-31', r: { intraday: -0.01 } }); a.acct('A').penalty.ZZZ = '2027-01-05'; a.saveState(); a.saveVotes('2026-12-31', { AAA: { Sentiment: 0.5 } });
+    const b = new Journal(rt);
+    assert(b.acct('A').sleeveDays.length === 1 && b.acct('A').penalty.ZZZ === '2027-01-05' && b.hasVotes('2026-12-31'));
+  });
+  await test('engines that keep being right gain weight, wrong ones lose it', () => {
+    const { scoreEngines } = require('../brain/learn');
+    const rt = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-')), keep = [global.AL, global.Q];
+    const day = n => new Date(Date.UTC(2026, 9, 1 + n)).toISOString().slice(0, 10), dates = Array.from({ length: 40 }, (_, i) => day(i));
+    const syms = Array.from({ length: 20 }, (_, i) => 'S' + i), mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+    const std = a => { const m = mean(a); return Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1)); };
+    const rank = a => { const o = a.map((v, i) => [v, i]).sort((x, y) => x[0] - y[0]), r = []; o.forEach((x, i) => { r[x[1]] = i; }); return r; };
+    const series = Object.fromEntries(syms.map((s, i) => [s, { dates, values: dates.map((_, t) => 100 * (1 + (i - 9.5) * 0.0005) ** t) }]));
+    global.AL = { asof: dates[39], getSeries: s => series[s] };
+    global.Q = { mean, std, spearman: (x, y) => { const a = rank(x), b = rank(y), ma = mean(a), mb = mean(b); return a.reduce((t, v, i) => t + (v - ma) * (b[i] - mb), 0) / (a.length - 1) / std(a) / std(b); } };
+    fs.mkdirSync(path.join(rt, 'votes'));
+    for (let d = 0; d < 12; d++) fs.writeFileSync(path.join(rt, 'votes', dates[d] + '.json'), JSON.stringify({ date: dates[d], votes: Object.fromEntries(syms.map((s, i) => [s, { 'Decision engine': i + (d % 3) * (i % 2), Sentiment: -i - (d % 3) * (i % 2) }])) }));
+    try {
+      const r = scoreEngines(rt, cfg.LEARN);
+      assert(r.days === 12 && r.engines.dec.mult === cfg.LEARN.engineMax && r.engines.sent.mult === cfg.LEARN.engineMin, JSON.stringify(r.engines));
+      assert(r.engines.ml.mult === 1, 'no evidence, no change');
+    } finally { [global.AL, global.Q] = keep; }
+  });
   await test('dry run never touches the broker', async () => {
     const { tr, broker } = makeTrader({ px: { SPY: 500 } });
     tr.dry = true;
