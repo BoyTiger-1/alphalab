@@ -34,6 +34,7 @@ class AccountTrader {
     this.inflight = {};
     this.lastOrderAt = {}; this.orderTimes = [];
     this.gapSince = {}; this.blocked = {}; this.once = {};
+    this.mustClose = {};   // day trades being closed: stay urgent until the order is really in
     this.todaySides = {}; this.day = T.etDate();
     this.intraday = new IntradayBook({ cfg, acct, journal });
     this.mem = journal.acct(this.id);
@@ -230,13 +231,17 @@ class AccountTrader {
       if (this.blocked[sym] > now) { plan[sym].note = 'blocked'; continue; }
       let gap = tgt - cur;
       const isExit = tgt === 0 && Math.abs(cur) > 0.5;
-      if (!isExit && Math.abs(gap) < band) { delete this.gapSince[sym]; continue; }
+      if (!isExit && Math.abs(gap) < band) { delete this.gapSince[sym]; delete this.mustClose[sym]; continue; }
       const reducing = curQty !== 0 && Math.sign(gap) === -Math.sign(curQty);
       if (reducing && Math.abs(gap) > Math.abs(cur)) gap = -cur;           // close first, open the other side next
       if (!reducing && !entriesOk) { plan[sym].note = halted ? 'halted' : 'outside entry window'; continue; }
       if (!reducing && !this.sim && !SYM.isCrypto(sym) && this.feed.ageSecs(sym, now) > R.staleSecs) { plan[sym].note = 'stale price'; continue; }
       const risk = !!exits[sym];
-      const urgentIntra = this.intraday.urgent.has(sym);
+      // a day trade's exit used to be urgent for one tick only: if the per-tick order limit pushed it back, it
+      // went on waiting for a better price and could be left open overnight
+      if (!reducing) delete this.mustClose[sym];
+      else if (this.intraday.urgent.has(sym)) this.mustClose[sym] = true;
+      const urgentIntra = this.intraday.urgent.has(sym) || !!this.mustClose[sym];
       this.gapSince[sym] = this.gapSince[sym] || now;
       let u = Math.min(1, (now - this.gapSince[sym]) / (TC.urgencyMinutes * 60000));
       if (risk || urgentIntra) u = 1;

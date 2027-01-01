@@ -254,6 +254,23 @@ const brainWith = (id, target) => ({ accounts: { [id]: { target, contrib: {} } }
     assert(!at(56, 180).QQQ, 'flat at 12:56 on a 1 PM close');
     assert(at(56, 0).QQQ > 0, 'a normal day carries on');
   });
+  await test('end of day: every day trade is closed, even more than one tick can send and at a bad price', async () => {
+    const names = ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA', 'AMD'], px = Object.fromEntries(names.map(n => [n, 100]));
+    const { tr, broker, feed } = makeTrader({ px, acctOver: { intraday: true, sleeves: { intraday: 0.2 } } });
+    feed.timing = () => 0.5;
+    tr.intraday.score = sym => (px[sym] ? { s: -0.8, px: 100, trend: 0, orb: 0, fade: 0, bias: 0 } : null);
+    const noon = T.noonEt(new Date()).getTime();
+    tr.ses = now => new Date(now);
+    const tick = async t => { tr.t.pos = 0; tr.inflight = {}; await tr.tick(t, { open: true, brain: brainWith('A', {}) }); };
+    await tr.init();
+    for (let i = 0; i < 8; i++) await tick(noon + i * 25000);   // fully built, past the per-name cooldown
+    assert((await broker.positions()).length === 8, 'eight shorts open, got ' + (await broker.positions()).length);
+    feed.timing = () => -1;                                  // the worst possible moment to trade
+    const close = noon + (3 * 60 + 55) * 60000;              // 15:55
+    for (let i = 0; i < 4; i++) await tick(close + i * 1000);
+    const left = (await broker.positions()).map(p => p.sym);
+    assert(!left.length, 'left open: ' + left.join(', '));
+  });
   await test('dry run never touches the broker', async () => {
     const { tr, broker } = makeTrader({ px: { SPY: 500 } });
     tr.dry = true;
