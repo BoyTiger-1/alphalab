@@ -73,7 +73,12 @@ def weekly(sym):
             epoch = dt.datetime(1970, 1, 1)
             rows = {}
             for i, t in enumerate(ts):
-                d = (epoch + dt.timedelta(seconds=t)).strftime("%Y-%m-%d")
+                day = epoch + dt.timedelta(seconds=t)
+                # Yahoo sometimes starts its weeks on Sunday instead of Monday (first seen 2027-01-01). Daily
+                # series have no weekend dates, so nothing would line up: move a weekend stamp to that Monday.
+                if day.weekday() >= 5:
+                    day += dt.timedelta(days=7 - day.weekday())
+                d = day.strftime("%Y-%m-%d")
                 if adj[i] and adj[i] > 0:
                     rows[d] = adj[i]
             json.dump(rows, open(cache, "w", encoding="utf-8"))
